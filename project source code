@@ -1,0 +1,1385 @@
+package Project;
+
+
+
+import javax.swing.*;
+
+import javax.swing.border.EmptyBorder;
+
+import java.awt.*;
+
+import java.awt.event.*;
+
+import java.util.*;
+
+import java.util.List;
+
+
+
+/**
+
+ * StadiumBookingSystem - Single-file demo.
+
+ *
+
+ * Features:
+
+ * - Seat selection grid
+
+ * - Step 1: UserDetailsDialog (single dialog: name, age, category shown)
+
+ * - Step 2: PaymentDialog (Card or UPI). Payment succeeds ONLY if PIN == "1234" (demo).
+
+ * - Step 3: TicketSummaryFrame (a custom JFrame window showing ticket info)
+
+ *
+
+ * Match details:
+
+ * Match Name : "India vs Australia"
+
+ * Match Time : "7:30 PM, 22 Nov 2025"
+
+ *
+
+ * Compile & run as a single file. This is a demo — payment is simulated.
+
+ */
+
+public class StadiumBookingSystem extends JFrame {
+
+
+
+ private final int ROWS = 10;
+
+ private final int START_SEATS = 10;
+
+ private final int SEAT_INCREMENT = 1;
+
+ private final int SEAT_SIZE = 60;
+
+
+
+ private List<JButton> seatButtons = new ArrayList<>();
+
+ private Map<Integer, Ticket> seatMap = new HashMap<>();
+
+ private Map<String, Integer> ticketIdToSeat = new HashMap<>();
+
+ private Map<String, Queue<String>> waitingLists = new HashMap<>();
+
+ private Map<Integer, String> seatCategory = new HashMap<>();
+
+ private Map<String, Integer> categoryPrice = new HashMap<>();
+
+
+
+ private int ticketCounter = 1;
+
+ private String[] categoryOrder = {"VIP","Premium","Premium","Standard","Standard","Economy","Economy","Economy","Economy","Economy"};
+
+
+
+ // Match details chosen by you
+
+ private final String matchTitle = "India vs Australia";
+
+ private final String matchTime = "7:30 PM, 22 Nov 2025";
+
+
+
+ public StadiumBookingSystem() {
+
+ // Category prices
+
+ categoryPrice.put("VIP", 2000);
+
+ categoryPrice.put("Premium", 1500);
+
+ categoryPrice.put("Standard", 1000);
+
+ categoryPrice.put("Economy", 500);
+
+
+
+ // Initialize waiting lists
+
+ waitingLists.put("VIP", new LinkedList<>());
+
+ waitingLists.put("Premium", new LinkedList<>());
+
+ waitingLists.put("Standard", new LinkedList<>());
+
+ waitingLists.put("Economy", new LinkedList<>());
+
+
+
+ // JFrame setup
+
+ setTitle("Pitch / Stadium Booking - Wizard Demo");
+
+ setSize(1200,900);
+
+ setLocationRelativeTo(null);
+
+ setDefaultCloseOperation(EXIT_ON_CLOSE);
+
+ getContentPane().setBackground(Color.WHITE);
+
+ setLayout(new BorderLayout());
+
+
+
+ // Brown pitch banner
+
+ JPanel banner = new JPanel();
+
+ banner.setPreferredSize(new Dimension(1200, 80));
+
+ banner.setBackground(new Color(139,69,19)); // brown
+
+ JLabel bannerLabel = new JLabel("🏏 Pitch Area", SwingConstants.CENTER);
+
+ bannerLabel.setForeground(Color.WHITE);
+
+ bannerLabel.setFont(new Font("SansSerif", Font.BOLD, 28));
+
+ banner.add(bannerLabel);
+
+ add(banner, BorderLayout.NORTH);
+
+
+
+ // Center panel for seats
+
+ JPanel center = new JPanel();
+
+ center.setOpaque(false);
+
+ center.setLayout(new BoxLayout(center, BoxLayout.Y_AXIS));
+
+ center.setBorder(BorderFactory.createEmptyBorder(20,20,20,20));
+
+
+
+ int seatNo = 1;
+
+ for(int r=0;r<ROWS;r++) {
+
+ int seatsInRow = START_SEATS + r * SEAT_INCREMENT;
+
+ JPanel rowPanel = new JPanel(new FlowLayout(FlowLayout.CENTER,5,5));
+
+ rowPanel.setOpaque(false);
+
+
+
+ String category = categoryOrder[Math.min(r, categoryOrder.length-1)];
+
+
+
+ for(int s=0;s<seatsInRow;s++) {
+
+ final int thisSeat = seatNo;
+
+ JButton btn = new JButton(String.valueOf(thisSeat));
+
+ btn.setPreferredSize(new Dimension(SEAT_SIZE, SEAT_SIZE));
+
+ btn.setFocusPainted(false);
+
+ btn.setOpaque(true);
+
+ btn.setBorderPainted(false); // remove border
+
+ btn.setBackground(getCategoryColor(category));
+
+ btn.setToolTipText(category + " - Price: ₹" + categoryPrice.get(category));
+
+
+
+ btn.addActionListener(e -> seatClicked(thisSeat));
+
+
+
+ rowPanel.add(btn);
+
+ seatButtons.add(btn);
+
+ seatCategory.put(thisSeat, category);
+
+ seatNo++;
+
+ }
+
+ center.add(rowPanel);
+
+ }
+
+
+
+ JScrollPane scroll = new JScrollPane(center);
+
+ scroll.setOpaque(false);
+
+ scroll.getViewport().setOpaque(false);
+
+ add(scroll, BorderLayout.CENTER);
+
+
+
+ // Right panel with controls
+
+ JPanel right = new JPanel();
+
+ right.setLayout(new BoxLayout(right, BoxLayout.Y_AXIS));
+
+ right.setOpaque(false);
+
+ right.setBorder(BorderFactory.createEmptyBorder(10,10,10,20));
+
+
+
+ JButton viewAll = new JButton("View My Ticket");
+
+ viewAll.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+ viewAll.addActionListener(e -> viewMyTicket());
+
+
+
+ JButton cancel = new JButton("Cancel by Ticket ID");
+
+ cancel.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+ cancel.addActionListener(e -> cancelByTicketID());
+
+
+
+ JButton autoAssign = new JButton("Auto-Assign Seat (choose category)");
+
+ autoAssign.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+ autoAssign.addActionListener(e -> autoAssignSeatDialog());
+
+
+
+ JButton viewWaiting = new JButton("View Waiting Lists");
+
+ viewWaiting.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+ viewWaiting.addActionListener(e -> showWaitingLists());
+
+
+
+ right.add(Box.createVerticalStrut(30));
+
+ right.add(viewAll);
+
+ right.add(Box.createVerticalStrut(10));
+
+ right.add(cancel);
+
+ right.add(Box.createVerticalStrut(10));
+
+ right.add(autoAssign);
+
+ right.add(Box.createVerticalStrut(10));
+
+ right.add(viewWaiting);
+
+ right.add(Box.createVerticalGlue());
+
+
+
+ add(right, BorderLayout.EAST);
+
+
+
+ setVisible(true);
+
+ }
+
+
+
+ private void seatClicked(int seatNo) {
+
+ if(seatMap.containsKey(seatNo)) {
+
+ Ticket t = seatMap.get(seatNo);
+
+ int res = JOptionPane.showConfirmDialog(this,"Seat " + seatNo + " booked: "+t+
+
+ "\nJoin waiting list for "+seatCategory.get(seatNo)+"?","Seat Booked",JOptionPane.YES_NO_OPTION);
+
+ if(res==JOptionPane.YES_OPTION) joinWaitingListDialog(seatCategory.get(seatNo));
+
+ return;
+
+ }
+
+
+
+ // Open the user details dialog (Step 1)
+
+ String category = seatCategory.get(seatNo);
+
+ int price = categoryPrice.get(category);
+
+ UserDetailsDialog udd = new UserDetailsDialog(this, seatNo, category, price);
+
+ udd.setVisible(true);
+
+
+
+ if(!udd.isCompleted()) return; // user cancelled
+
+
+
+ // proceed to PaymentDialog (Step 2)
+
+ PaymentDialog pd = new PaymentDialog(this, udd.getNameValue(), udd.getAgeValue(),
+
+ seatNo, udd.getCategoryValue(), udd.getPriceValue());
+
+ pd.setVisible(true);
+
+
+
+ if(!pd.isPaymentSuccess()) {
+
+ // Payment failed or cancelled -> inform user
+
+ JOptionPane.showMessageDialog(this,
+
+ "Payment not completed. Booking aborted.",
+
+ "Payment Failed / Cancelled", JOptionPane.WARNING_MESSAGE);
+
+ return;
+
+ }
+
+
+
+ // Payment successful -> create ticket and show summary (Step 3)
+
+ String ticketID = "TID" + (ticketCounter++);
+
+ Ticket t = new Ticket(ticketID, seatNo, udd.getNameValue(), udd.getAgeValue(), udd.getCategoryValue(), udd.getPriceValue());
+
+ seatMap.put(seatNo, t);
+
+ ticketIdToSeat.put(ticketID, seatNo);
+
+ JButton btn = seatButtons.get(seatNo-1);
+
+ btn.setBackground(Color.RED);
+
+
+
+ // Show ticket summary in a custom JFrame
+
+ TicketSummaryFrame tsf = new TicketSummaryFrame(t, matchTitle, matchTime);
+
+ tsf.setVisible(true);
+
+ }
+
+
+
+ private void joinWaitingListDialog(String category) {
+
+ String name = JOptionPane.showInputDialog(this,"Enter Name to join waiting list for "+category+":");
+
+ if(name==null||name.trim().isEmpty()) return;
+
+ String ageStr = JOptionPane.showInputDialog(this,"Enter Age:");
+
+ if(ageStr==null||ageStr.trim().isEmpty()) return;
+
+ try {
+
+ int age = Integer.parseInt(ageStr.trim());
+
+ waitingLists.get(category).add(name+"|"+age);
+
+ JOptionPane.showMessageDialog(this,"Added to waiting list for "+category);
+
+ } catch(NumberFormatException ex){ JOptionPane.showMessageDialog(this,"Invalid age. Not added."); }
+
+ }
+
+
+
+ private void autoAssignSeatDialog() {
+
+ String cat = (String)JOptionPane.showInputDialog(this,"Select Category:","Auto-Assign",
+
+ JOptionPane.QUESTION_MESSAGE,null,new String[]{"VIP","Premium","Standard","Economy"},"Premium");
+
+ if(cat==null) return;
+
+
+
+ Integer availableSeat=null;
+
+ for(Map.Entry<Integer,String> e: seatCategory.entrySet())
+
+ if(e.getValue().equals(cat) && !seatMap.containsKey(e.getKey())) { availableSeat=e.getKey(); break; }
+
+
+
+ if(availableSeat==null) {
+
+ int res = JOptionPane.showConfirmDialog(this,"No seats available in "+cat+". Join waiting list?","Full",JOptionPane.YES_NO_OPTION);
+
+ if(res==JOptionPane.YES_OPTION) joinWaitingListDialog(cat);
+
+ return;
+
+ }
+
+
+
+ int seatNo = availableSeat;
+
+ int price = categoryPrice.get(cat);
+
+
+
+ // UserDetails dialog prefilled for auto assigned seat
+
+ UserDetailsDialog udd = new UserDetailsDialog(this, seatNo, cat, price);
+
+ udd.setVisible(true);
+
+ if(!udd.isCompleted()) return;
+
+
+
+ // Payment dialog
+
+ PaymentDialog pd = new PaymentDialog(this, udd.getNameValue(), udd.getAgeValue(),
+
+ seatNo, udd.getCategoryValue(), udd.getPriceValue());
+
+ pd.setVisible(true);
+
+ if(!pd.isPaymentSuccess()) {
+
+ JOptionPane.showMessageDialog(this,
+
+ "Payment not completed. Auto-assignment aborted.",
+
+ "Payment Failed / Cancelled", JOptionPane.WARNING_MESSAGE);
+
+ return;
+
+ }
+
+
+
+ // Create ticket
+
+ String ticketID = "TID" + (ticketCounter++);
+
+ Ticket t = new Ticket(ticketID, seatNo, udd.getNameValue(), udd.getAgeValue(), udd.getCategoryValue(), udd.getPriceValue());
+
+ seatMap.put(seatNo, t);
+
+ ticketIdToSeat.put(ticketID, seatNo);
+
+ JButton btn = seatButtons.get(seatNo-1);
+
+ btn.setBackground(Color.RED);
+
+
+
+ // Show summary frame
+
+ TicketSummaryFrame tsf = new TicketSummaryFrame(t, matchTitle, matchTime);
+
+ tsf.setVisible(true);
+
+ }
+
+
+
+ private void viewMyTicket() {
+
+ String tid = JOptionPane.showInputDialog(this, "Enter your Ticket ID (e.g. TID5):");
+
+ if(tid == null || tid.trim().isEmpty()) return;
+
+ Integer seatIndex = ticketIdToSeat.get(tid.trim());
+
+ if (seatIndex == null) {
+
+ JOptionPane.showMessageDialog(this, "Ticket ID not found.", "Error", JOptionPane.ERROR_MESSAGE);
+
+ return;
+
+ }
+
+ Ticket t = seatMap.get(seatIndex);
+
+ if(t != null) {
+
+ TicketSummaryFrame tsf = new TicketSummaryFrame(t, matchTitle, matchTime);
+
+ tsf.setVisible(true);
+
+ } else {
+
+ JOptionPane.showMessageDialog(this, "Ticket ID not found.", "Error", JOptionPane.ERROR_MESSAGE);
+
+ }
+
+ }
+
+
+
+ private void cancelByTicketID() {
+
+ String tid = JOptionPane.showInputDialog(this,"Enter Ticket ID to cancel (e.g. TID5):");
+
+ if(tid==null||tid.trim().isEmpty()) return;
+
+ Integer seatNo = ticketIdToSeat.get(tid.trim());
+
+ if(seatNo==null){ JOptionPane.showMessageDialog(this,"Invalid Ticket ID"); return;}
+
+
+
+ Ticket removed = seatMap.remove(seatNo);
+
+ ticketIdToSeat.remove(tid.trim());
+
+ JButton btn = seatButtons.get(seatNo-1);
+
+ btn.setBackground(getCategoryColor(seatCategory.get(seatNo)));
+
+ JOptionPane.showMessageDialog(this,"Cancelled: "+removed);
+
+
+
+ // assign to waiting list if exists
+
+ Queue<String> q = waitingLists.get(seatCategory.get(seatNo));
+
+ if(q!=null && !q.isEmpty()) {
+
+ String entry = q.poll();
+
+ String[] parts = entry.split("\\|");
+
+ String name = parts[0]; int age=Integer.parseInt(parts[1]);
+
+ String newTid="TID"+(ticketCounter++);
+
+ Ticket t=new Ticket(newTid,seatNo,name,age,seatCategory.get(seatNo),categoryPrice.get(seatCategory.get(seatNo)));
+
+ seatMap.put(seatNo,t);
+
+ ticketIdToSeat.put(newTid,seatNo);
+
+ btn.setBackground(Color.RED);
+
+ JOptionPane.showMessageDialog(this,"Seat "+seatNo+" assigned to waiting list entry: "+name+" (TicketID "+newTid+")");
+
+ }
+
+ }
+
+
+
+ private void showWaitingLists() {
+
+ StringBuilder sb = new StringBuilder();
+
+ waitingLists.forEach((cat,q)->{
+
+ sb.append(cat).append(" (₹").append(categoryPrice.get(cat)).append("):\n");
+
+ if(q.isEmpty()) sb.append(" [empty]\n");
+
+ else { int i=1; for(String e:q){ sb.append(" ").append(i++).append(". ").append(e.replace("|"," age ")).append("\n");} }
+
+ });
+
+ JTextArea area = new JTextArea(sb.toString()); area.setEditable(false);
+
+ JScrollPane sp = new JScrollPane(area); sp.setPreferredSize(new Dimension(500,400));
+
+ JOptionPane.showMessageDialog(this,sp,"Waiting Lists",JOptionPane.INFORMATION_MESSAGE);
+
+ }
+
+
+
+ private Color getCategoryColor(String category){
+
+ switch(category){
+
+ case "VIP": return new Color(255,215,0);
+
+ case "Premium": return new Color(173,216,230);
+
+ case "Standard": return new Color(144,238,144);
+
+ case "Economy": return new Color(211,211,211);
+
+ default: return Color.GRAY;
+
+ }
+
+ }
+
+
+
+ private static class Ticket{
+
+ String ticketID; int seatNo; String name; int age; String category; int price;
+
+ Ticket(String ticketID,int seatNo,String name,int age,String category,int price){
+
+ this.ticketID=ticketID; this.seatNo=seatNo; this.name=name; this.age=age; this.category=category; this.price=price;
+
+ }
+
+ @Override
+
+ public String toString(){
+
+ return String.format("[Seat %d | %s | %s | Age: %d | ₹%d]",seatNo,ticketID,name,age,price);
+
+ }
+
+ }
+
+
+
+ // -------------------------
+
+ // UserDetailsDialog: Step 1
+
+ // -------------------------
+
+ private class UserDetailsDialog extends JDialog {
+
+ private boolean completed = false;
+
+ private JTextField nameField;
+
+ private JTextField ageField;
+
+ private JComboBox<String> categoryCombo;
+
+ private JLabel seatLabel;
+
+ private JLabel priceLabel;
+
+ private int seatNo;
+
+ private int price;
+
+ private String category;
+
+
+
+ UserDetailsDialog(JFrame parent, int seatNo, String category, int price) {
+
+ super(parent, "Step 1: Enter Details", true);
+
+ this.seatNo = seatNo;
+
+ this.category = category;
+
+ this.price = price;
+
+ initUI();
+
+ pack();
+
+ setLocationRelativeTo(parent);
+
+ }
+
+
+
+ private void initUI() {
+
+ JPanel panel = new JPanel();
+
+ panel.setLayout(new BorderLayout(10,10));
+
+ panel.setBorder(new EmptyBorder(10,10,10,10));
+
+
+
+ JLabel header = new JLabel("Booking - seat " + seatNo, SwingConstants.CENTER);
+
+ header.setFont(new Font("SansSerif", Font.BOLD, 16));
+
+ panel.add(header, BorderLayout.NORTH);
+
+
+
+ JPanel form = new JPanel();
+
+ form.setLayout(new GridBagLayout());
+
+ GridBagConstraints gbc = new GridBagConstraints();
+
+ gbc.insets = new Insets(6,6,6,6);
+
+ gbc.fill = GridBagConstraints.HORIZONTAL;
+
+
+
+ // Seat
+
+ gbc.gridx = 0; gbc.gridy = 0;
+
+ form.add(new JLabel("Seat No:"), gbc);
+
+ gbc.gridx = 1;
+
+ seatLabel = new JLabel(String.valueOf(seatNo));
+
+ form.add(seatLabel, gbc);
+
+
+
+ // Category
+
+ gbc.gridx = 0; gbc.gridy++;
+
+ form.add(new JLabel("Category:"), gbc);
+
+ gbc.gridx = 1;
+
+ categoryCombo = new JComboBox<>(new String[] {"VIP","Premium","Standard","Economy"});
+
+ categoryCombo.setSelectedItem(category);
+
+ form.add(categoryCombo, gbc);
+
+
+
+ // Price
+
+ gbc.gridx = 0; gbc.gridy++;
+
+ form.add(new JLabel("Price (₹):"), gbc);
+
+ gbc.gridx = 1;
+
+ priceLabel = new JLabel(String.valueOf(price));
+
+ form.add(priceLabel, gbc);
+
+
+
+ // Name
+
+ gbc.gridx = 0; gbc.gridy++;
+
+ form.add(new JLabel("Full Name:"), gbc);
+
+ gbc.gridx = 1;
+
+ nameField = new JTextField(20);
+
+ form.add(nameField, gbc);
+
+
+
+ // Age
+
+ gbc.gridx = 0; gbc.gridy++;
+
+ form.add(new JLabel("Age:"), gbc);
+
+ gbc.gridx = 1;
+
+ ageField = new JTextField(6);
+
+ form.add(ageField, gbc);
+
+
+
+ panel.add(form, BorderLayout.CENTER);
+
+
+
+ // Buttons
+
+ JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+
+ JButton nextBtn = new JButton("Next →");
+
+ JButton cancelBtn = new JButton("Cancel");
+
+ buttons.add(cancelBtn);
+
+ buttons.add(nextBtn);
+
+ panel.add(buttons, BorderLayout.SOUTH);
+
+
+
+ nextBtn.addActionListener(e -> onNext());
+
+ cancelBtn.addActionListener(e -> onCancel());
+
+
+
+ // update price when category changed
+
+ categoryCombo.addActionListener(e -> {
+
+ String sel = (String)categoryCombo.getSelectedItem();
+
+ priceLabel.setText(String.valueOf(categoryPrice.get(sel)));
+
+ });
+
+
+
+ setContentPane(panel);
+
+ }
+
+
+
+ private void onNext() {
+
+ String name = nameField.getText();
+
+ String ageStr = ageField.getText();
+
+ if(name == null || name.trim().isEmpty()) {
+
+ JOptionPane.showMessageDialog(this, "Please enter name.", "Validation", JOptionPane.WARNING_MESSAGE);
+
+ return;
+
+ }
+
+ if(ageStr == null || ageStr.trim().isEmpty()) {
+
+ JOptionPane.showMessageDialog(this, "Please enter age.", "Validation", JOptionPane.WARNING_MESSAGE);
+
+ return;
+
+ }
+
+ try {
+
+ int a = Integer.parseInt(ageStr.trim());
+
+ if(a <= 0) { JOptionPane.showMessageDialog(this, "Age must be positive.", "Validation", JOptionPane.WARNING_MESSAGE); return; }
+
+ } catch(NumberFormatException ex) {
+
+ JOptionPane.showMessageDialog(this, "Age must be numeric.", "Validation", JOptionPane.WARNING_MESSAGE);
+
+ return;
+
+ }
+
+ // update fields
+
+ this.category = (String)categoryCombo.getSelectedItem();
+
+ this.price = categoryPrice.get(this.category);
+
+ completed = true;
+
+ dispose();
+
+ }
+
+
+
+ private void onCancel() {
+
+ completed = false;
+
+ dispose();
+
+ }
+
+
+
+ boolean isCompleted() { return completed; }
+
+ String getNameValue() { return nameField.getText().trim(); }
+
+ int getAgeValue() { return Integer.parseInt(ageField.getText().trim()); }
+
+ String getCategoryValue() { return (String)categoryCombo.getSelectedItem(); }
+
+ int getPriceValue() { return price; }
+
+ }
+
+
+
+ // -------------------------
+
+ // PaymentDialog: Step 2
+
+ // -------------------------
+
+ private class PaymentDialog extends JDialog {
+
+ private boolean paymentSuccess = false;
+
+
+
+ private JRadioButton cardRb;
+
+ private JRadioButton upiRb;
+
+ private JTextField cardNameField;
+
+ private JTextField cardNumberField;
+
+ private JTextField upiField;
+
+ private JPasswordField pinField;
+
+ private JLabel amountLabel;
+
+
+
+ private String payerName;
+
+ private int age;
+
+ private int seatNo;
+
+ private String category;
+
+ private int amount;
+
+
+
+ // Demo PIN required for success (you chose option 2)
+
+ private final String DEMO_PIN = "1234";
+
+
+
+ PaymentDialog(JFrame parent, String payerName, int age, int seatNo, String category, int amount) {
+
+ super(parent, "Step 2: Payment", true);
+
+ this.payerName = payerName;
+
+ this.age = age;
+
+ this.seatNo = seatNo;
+
+ this.category = category;
+
+ this.amount = amount;
+
+ initUI();
+
+ pack();
+
+ setLocationRelativeTo(parent);
+
+ }
+
+
+
+ private void initUI() {
+
+ JPanel panel = new JPanel(new BorderLayout(10,10));
+
+ panel.setBorder(new EmptyBorder(10,10,10,10));
+
+
+
+ JLabel header = new JLabel("Payment - Seat " + seatNo + " (" + category + ")", SwingConstants.CENTER);
+
+ header.setFont(new Font("SansSerif", Font.BOLD, 16));
+
+ panel.add(header, BorderLayout.NORTH);
+
+
+
+ JPanel center = new JPanel(new GridBagLayout());
+
+ GridBagConstraints gbc = new GridBagConstraints();
+
+ gbc.insets = new Insets(6,6,6,6);
+
+ gbc.fill = GridBagConstraints.HORIZONTAL;
+
+
+
+ // Amount
+
+ gbc.gridx=0; gbc.gridy=0;
+
+ center.add(new JLabel("Amount (₹):"), gbc);
+
+ gbc.gridx=1;
+
+ amountLabel = new JLabel(String.valueOf(amount));
+
+ center.add(amountLabel, gbc);
+
+
+
+ // Payment Mode
+
+ gbc.gridx=0; gbc.gridy++;
+
+ center.add(new JLabel("Payment Mode:"), gbc);
+
+ gbc.gridx=1;
+
+ cardRb = new JRadioButton("Card");
+
+ upiRb = new JRadioButton("UPI");
+
+ ButtonGroup bg = new ButtonGroup();
+
+ bg.add(cardRb); bg.add(upiRb);
+
+ JPanel pmPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+
+ pmPanel.add(cardRb); pmPanel.add(upiRb);
+
+ center.add(pmPanel, gbc);
+
+
+
+ // Card holder name
+
+ gbc.gridx=0; gbc.gridy++;
+
+ center.add(new JLabel("Card Holder Name:"), gbc);
+
+ gbc.gridx=1;
+
+ cardNameField = new JTextField(20);
+
+ center.add(cardNameField, gbc);
+
+
+
+ // Card number (not validated strongly - demo)
+
+ gbc.gridx=0; gbc.gridy++;
+
+ center.add(new JLabel("Card Number:"), gbc);
+
+ gbc.gridx=1;
+
+ cardNumberField = new JTextField(20);
+
+ center.add(cardNumberField, gbc);
+
+
+
+ // UPI ID
+
+ gbc.gridx=0; gbc.gridy++;
+
+ center.add(new JLabel("UPI ID:"), gbc);
+
+ gbc.gridx=1;
+
+ upiField = new JTextField(20);
+
+ center.add(upiField, gbc);
+
+
+
+ // Password / PIN
+
+ gbc.gridx=0; gbc.gridy++;
+
+ center.add(new JLabel("Password / UPI PIN:"), gbc);
+
+ gbc.gridx=1;
+
+ pinField = new JPasswordField(20);
+
+ center.add(pinField, gbc);
+
+
+
+ panel.add(center, BorderLayout.CENTER);
+
+
+
+ JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+
+ JButton payBtn = new JButton("Pay");
+
+ JButton cancelBtn = new JButton("Cancel");
+
+ buttons.add(cancelBtn);
+
+ buttons.add(payBtn);
+
+ panel.add(buttons, BorderLayout.SOUTH);
+
+
+
+ // Defaults
+
+ cardRb.setSelected(true);
+
+ toggleFields();
+
+
+
+ // Listeners
+
+ ActionListener modeToggle = e -> toggleFields();
+
+ cardRb.addActionListener(modeToggle);
+
+ upiRb.addActionListener(modeToggle);
+
+
+
+ cancelBtn.addActionListener(e -> { paymentSuccess = false; dispose(); });
+
+
+
+ payBtn.addActionListener(e -> onPay());
+
+
+
+ setContentPane(panel);
+
+ }
+
+
+
+ private void toggleFields() {
+
+ boolean isCard = cardRb.isSelected();
+
+ cardNameField.setEnabled(isCard);
+
+ cardNumberField.setEnabled(isCard);
+
+ upiField.setEnabled(!isCard);
+
+ }
+
+
+
+ private void onPay() {
+
+ // Basic validation
+
+ if(cardRb.isSelected()) {
+
+ String cname = cardNameField.getText();
+
+ String cnum = cardNumberField.getText();
+
+ if(cname==null || cname.trim().isEmpty()) { JOptionPane.showMessageDialog(this, "Enter card holder name."); return; }
+
+ if(cnum==null || cnum.trim().isEmpty()) { JOptionPane.showMessageDialog(this, "Enter card number."); return; }
+
+ } else {
+
+ String upi = upiField.getText();
+
+ if(upi==null || upi.trim().isEmpty()) { JOptionPane.showMessageDialog(this, "Enter UPI id."); return; }
+
+ }
+
+ char[] pin = pinField.getPassword();
+
+ if(pin == null || pin.length==0) { JOptionPane.showMessageDialog(this, "Enter password/pin."); return; }
+
+
+
+ // Simulate payment processing
+
+ // You selected option 2: Payment succeeds only when PIN == "1234"
+
+ String pinStr = new String(pin);
+
+ boolean success = DEMO_PIN.equals(pinStr);
+
+
+
+ if(success) {
+
+ JOptionPane.showMessageDialog(this, "Payment Successful!\nAmount paid: ₹" + amount, "Payment Success", JOptionPane.INFORMATION_MESSAGE);
+
+ paymentSuccess = true;
+
+ dispose();
+
+ } else {
+
+ int retry = JOptionPane.showConfirmDialog(this, "Payment Failed (demo pin incorrect).\nTry again?", "Payment Failed", JOptionPane.YES_NO_OPTION);
+
+ if(retry == JOptionPane.NO_OPTION) {
+
+ paymentSuccess = false;
+
+ dispose();
+
+ } else {
+
+ // Let user re-enter fields
+
+ }
+
+ }
+
+ }
+
+
+
+ boolean isPaymentSuccess() { return paymentSuccess; }
+
+ }
+
+
+
+ // -------------------------
+
+ // TicketSummaryFrame: Step 3 as a custom JFrame (not a dialog)
+
+ // -------------------------
+
+ private class TicketSummaryFrame extends JFrame {
+
+ TicketSummaryFrame(Ticket t, String matchTitle, String matchTime) {
+
+ super("Ticket - " + t.ticketID);
+
+ initUI(t, matchTitle, matchTime);
+
+ setSize(400, 420);
+
+ setLocationRelativeTo(StadiumBookingSystem.this);
+
+ }
+
+
+
+ private void initUI(Ticket t, String matchTitle, String matchTime) {
+
+ JPanel panel = new JPanel(new BorderLayout(10,10));
+
+ panel.setBorder(new EmptyBorder(12,12,12,12));
+
+
+
+ JLabel header = new JLabel("Booking Confirmed", SwingConstants.CENTER);
+
+ header.setFont(new Font("SansSerif", Font.BOLD, 18));
+
+ panel.add(header, BorderLayout.NORTH);
+
+
+
+ JPanel center = new JPanel();
+
+ center.setLayout(new BoxLayout(center, BoxLayout.Y_AXIS));
+
+ center.add(Box.createVerticalStrut(8));
+
+
+
+ center.add(makeInfoLabel("Ticket ID: " + t.ticketID));
+
+ center.add(Box.createVerticalStrut(6));
+
+ center.add(makeInfoLabel("Name: " + t.name));
+
+ center.add(Box.createVerticalStrut(6));
+
+ center.add(makeInfoLabel("Age: " + t.age));
+
+ center.add(Box.createVerticalStrut(6));
+
+ center.add(makeInfoLabel("Category: " + t.category));
+
+ center.add(Box.createVerticalStrut(6));
+
+ center.add(makeInfoLabel("Seat No: " + t.seatNo));
+
+ center.add(Box.createVerticalStrut(6));
+
+ center.add(makeInfoLabel("Amount Paid: ₹" + t.price));
+
+ center.add(Box.createVerticalStrut(12));
+
+ center.add(makeInfoLabel("Match: " + matchTitle));
+
+ center.add(Box.createVerticalStrut(6));
+
+ center.add(makeInfoLabel("Time: " + matchTime));
+
+ center.add(Box.createVerticalStrut(12));
+
+
+
+ panel.add(center, BorderLayout.CENTER);
+
+
+
+ JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+
+ JButton closeBtn = new JButton("Close");
+
+ buttons.add(closeBtn);
+
+ panel.add(buttons, BorderLayout.SOUTH);
+
+
+
+ closeBtn.addActionListener(e -> this.dispose());
+
+
+
+ setContentPane(panel);
+
+ }
+
+
+
+ private JLabel makeInfoLabel(String text) {
+
+ JLabel lbl = new JLabel(text);
+
+ lbl.setFont(new Font("SansSerif", Font.PLAIN, 14));
+
+ return lbl;
+
+ }
+
+ }
+
+
+
+ public static void main(String[] args){
+
+ try{ UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()); } catch(Exception ignored){}
+
+ SwingUtilities.invokeLater(StadiumBookingSystem::new);
+
+ }
+
+}
